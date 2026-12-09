@@ -105,6 +105,7 @@ jobs:
     # a native Docker daemon, unlike the previous self-hosted macOS runner
     # whose colima-provided daemon was frequently unavailable.
     runs-on: ${{ matrix.arch == 'amd64' && 'platform-builder-Ubuntu-22.04' || 'ubuntu-24.04-arm' }}
+    environment: eccr-publish # ECCR robot with push rights; main and tags only
     env:
       # Repository to push images.
       SKAFFOLD_DEFAULT_REPO: eccr.ecmwf.int/aviso
@@ -117,10 +118,12 @@ jobs:
           persist-credentials: false
 
       - name: Docker login
+        env:
+          ECCR_ROBOT_NAME: ${{ vars.ECCR_ROBOT_NAME }}
+          ECCR_ROBOT_TOKEN: ${{ secrets.ECCR_ROBOT_TOKEN }}
         run: |
-          # Log in to the Docker registry using stored secrets.
-          echo "${{ secrets.ECMWF_DOCKER_REGISTRY_ACCESS_TOKEN }}" | \
-            docker login eccr.ecmwf.int --username '${{ secrets.ECMWF_DOCKER_REGISTRY_USERNAME }}' --password-stdin
+          printf '%s' "$ECCR_ROBOT_TOKEN" | \
+            docker login eccr.ecmwf.int --username "$ECCR_ROBOT_NAME" --password-stdin
 
       - name: Install Skaffold
         run: |
@@ -160,14 +163,18 @@ jobs:
     needs: [release-setup, build-multiarch]
     if: needs.release-setup.outputs.should_release == 'true'
     runs-on: ubuntu-latest
+    environment: eccr-publish # ECCR robot with push rights; main and tags only
     strategy:
       matrix:
         image: [aviso_server, aviso_server-debug]
     steps:
       - name: Docker login
+        env:
+          ECCR_ROBOT_NAME: ${{ vars.ECCR_ROBOT_NAME }}
+          ECCR_ROBOT_TOKEN: ${{ secrets.ECCR_ROBOT_TOKEN }}
         run: |
-          echo "${{ secrets.ECMWF_DOCKER_REGISTRY_ACCESS_TOKEN }}" | \
-            docker login eccr.ecmwf.int --username '${{ secrets.ECMWF_DOCKER_REGISTRY_USERNAME }}' --password-stdin
+          printf '%s' "$ECCR_ROBOT_TOKEN" | \
+            docker login eccr.ecmwf.int --username "$ECCR_ROBOT_NAME" --password-stdin
 
       - name: Create and push multiarch manifest for ${{ matrix.image }}
         env:

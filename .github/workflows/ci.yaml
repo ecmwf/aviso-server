@@ -28,9 +28,6 @@ jobs:
     runs-on: [self-hosted, Linux, platform-builder-docker-xl, platform-builder-Ubuntu-22.04]
     container:
       image: eccr.ecmwf.int/aviso/server-ci:0.1.0
-      credentials:
-        username: ${{ secrets.ECMWF_DOCKER_REGISTRY_USERNAME }}
-        password: ${{ secrets.ECMWF_DOCKER_REGISTRY_ACCESS_TOKEN }}
     env:
       RUSTC_WRAPPER: sccache
       CARGO_INCREMENTAL: "0"

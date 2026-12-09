@@ -43,8 +43,8 @@ jobs:
   # mdbook renders Markdown and runs the mermaid preprocessor, it compiles
   # no Rust, so there is nothing to cache.
   build-docs:
-    # Trusted context only: the image is private and the runners are
-    # self-hosted, so fork PRs cannot build here. Skip on PR close.
+    # Trusted context only: the runners are self-hosted, so fork PRs
+    # cannot build here. Skip on PR close.
     if: >-
       ${{
         (github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
@@ -57,9 +57,6 @@ jobs:
     container:
       # Pinned full tag, never :latest.
       image: eccr.ecmwf.int/aviso/server-ci:0.1.0
-      credentials:
-        username: ${{ secrets.ECMWF_DOCKER_REGISTRY_USERNAME }}
-        password: ${{ secrets.ECMWF_DOCKER_REGISTRY_ACCESS_TOKEN }}
     outputs:
       artifact-id: ${{ steps.upload-docs.outputs.artifact-id }}
     steps:
