@@ -7,7 +7,7 @@ on:
   workflow_dispatch:  # Allows manual triggering for testing
 
 permissions:
-  contents: write # Required for GitHub Actions to push a release
+  contents: read
 
 jobs:
   #################################################################
@@ -147,8 +147,9 @@ jobs:
   #################################################################
   # Job: create-manifest-and-release
   # This job creates a multi-arch manifest that maps the architecture-specific
-  # images (e.g., 1.2.3-amd64 and 1.2.3-arm64) to a common tag (v1.2.3),
-  # pushes the manifest to the registry, and then creates a GitHub release.
+  # images (e.g., 1.2.3-amd64 and 1.2.3-arm64) to a common tag (v1.2.3)
+  # and pushes the manifest to the registry. The github-release job
+  # creates the GitHub release.
   #################################################################
   create-manifest-and-release:
     needs: [release-setup, build-multiarch]
@@ -207,6 +208,8 @@ jobs:
     needs: [release-setup, create-manifest-and-release]
     if: needs.release-setup.outputs.should_release == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # creates the GitHub release
     steps:
       - name: Create GitHub Release
         id: create_release
