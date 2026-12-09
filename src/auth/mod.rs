@@ -143,7 +143,7 @@ pub fn validate_jwt(token: &str, secret: &str) -> Result<JwtClaims, jsonwebtoken
 
     let token_data = decode::<JwtClaims>(
         token,
-        &DecodingKey::from_secret(secret.as_bytes()),
+        &DecodingKey::from_secret(secret.as_bytes())?,
         &validation,
     )?;
     Ok(token_data.claims)
@@ -184,7 +184,7 @@ mod tests {
         encode(
             &Header::default(),
             claims,
-            &EncodingKey::from_secret(secret.as_bytes()),
+            &EncodingKey::from_secret(secret.as_bytes()).expect("test secret is not empty"),
         )
         .expect("token must encode")
     }
@@ -353,5 +353,29 @@ mod tests {
             error.kind(),
             jsonwebtoken::errors::ErrorKind::ExpiredSignature
         ));
+    }
+
+    #[test]
+    fn validate_jwt_rejects_an_empty_secret() {
+        let token = token_for(&claims(Some("test-user"), Some("subject")), "test-secret");
+
+        validate_jwt(&token, "").expect_err("an empty secret must not validate any token");
+    }
+
+    #[test]
+    fn validate_jwt_rejects_unknown_critical_header_extension() {
+        let header = Header {
+            crit: Some(vec!["x-unknown".to_string()]),
+            ..Header::default()
+        };
+        let token = encode(
+            &header,
+            &claims(Some("test-user"), Some("subject")),
+            &EncodingKey::from_secret(b"test-secret").expect("test secret is not empty"),
+        )
+        .expect("token must encode");
+
+        validate_jwt(&token, "test-secret")
+            .expect_err("a token with an unknown critical extension must not validate");
     }
 }

@@ -142,7 +142,8 @@ pub fn test_jwt_with_secret_and_exp(
     jsonwebtoken::encode(
         &jsonwebtoken::Header::default(),
         &claims,
-        &jsonwebtoken::EncodingKey::from_secret(secret.as_bytes()),
+        &jsonwebtoken::EncodingKey::from_secret(secret.as_bytes())
+            .expect("test secret is not empty"),
     )
     .expect("token must encode")
 }
@@ -1252,7 +1253,8 @@ async fn mock_authenticate(req: HttpRequest) -> HttpResponse {
         encode(
             &Header::default(),
             &claims,
-            &EncodingKey::from_secret("test-jwt-secret".as_bytes()),
+            &EncodingKey::from_secret("test-jwt-secret".as_bytes())
+                .expect("test secret is not empty"),
         )
         .expect("mock token should encode")
     }

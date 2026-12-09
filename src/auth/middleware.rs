@@ -536,7 +536,7 @@ mod tests {
         encode(
             &Header::default(),
             &claims,
-            &EncodingKey::from_secret(secret.as_bytes()),
+            &EncodingKey::from_secret(secret.as_bytes()).expect("test secret is not empty"),
         )
         .expect("token must encode")
     }
