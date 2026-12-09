@@ -72,12 +72,11 @@ jobs:
             echo "should_publish=false" >> "$GITHUB_OUTPUT"
           fi
 
-  publish-validators:
+  dry-run:
+    name: publish dry-run
     needs: verify-tag
-    if: ${{ needs.verify-tag.outputs.should_publish == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && needs.verify-tag.outputs.should_publish == 'true' }}
     runs-on: ubuntu-latest
-    env:
-      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -86,32 +85,63 @@ jobs:
       - name: Use the repo-pinned Rust toolchain
         run: rustup show
 
+      - name: Publish dry-run in dependency order
+        run: |
+          set -euo pipefail
+          cargo publish --manifest-path aviso-validators/Cargo.toml --dry-run
+          cargo publish --manifest-path aviso-ecpds/Cargo.toml --dry-run
+          cargo publish --manifest-path Cargo.toml --dry-run
+
+  publish-validators:
+    needs: verify-tag
+    if: ${{ github.event_name == 'push' && needs.verify-tag.outputs.should_publish == 'true' }}
+    runs-on: ubuntu-latest
+    # Trusted publishing: crates.io accepts this workflow, run in this
+    # environment, in exchange for a token valid for 30 minutes.
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Use the repo-pinned Rust toolchain
+        run: rustup show
+
+      - name: Get a crates.io token
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
       - name: Publish aviso-validators
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: |
           set -euo pipefail
           ERR_FILE="${RUNNER_TEMP}/publish-validators.err"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
-            cargo publish --manifest-path aviso-validators/Cargo.toml --dry-run
-          else
-            if cargo publish --manifest-path aviso-validators/Cargo.toml 2>"${ERR_FILE}"; then
-              exit 0
-            fi
-
-            if grep -q 'already exists on crates.io index' "${ERR_FILE}"; then
-              echo "aviso-validators is already published for this version; continuing."
-              exit 0
-            fi
-
-            cat "${ERR_FILE}" >&2
-            exit 1
+          if cargo publish --manifest-path aviso-validators/Cargo.toml 2>"${ERR_FILE}"; then
+            exit 0
           fi
+
+          if grep -q 'already exists on crates.io index' "${ERR_FILE}"; then
+            echo "aviso-validators is already published for this version; continuing."
+            exit 0
+          fi
+
+          cat "${ERR_FILE}" >&2
+          exit 1
 
   publish-ecpds:
     needs: verify-tag
-    if: ${{ needs.verify-tag.outputs.should_publish == 'true' }}
+    if: ${{ github.event_name == 'push' && needs.verify-tag.outputs.should_publish == 'true' }}
     runs-on: ubuntu-latest
-    env:
-      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+    # Trusted publishing: crates.io accepts this workflow, run in this
+    # environment, in exchange for a token valid for 30 minutes.
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -120,32 +150,38 @@ jobs:
       - name: Use the repo-pinned Rust toolchain
         run: rustup show
 
+      - name: Get a crates.io token
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
       - name: Publish aviso-ecpds
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: |
           set -euo pipefail
           ERR_FILE="${RUNNER_TEMP}/publish-ecpds.err"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
-            cargo publish --manifest-path aviso-ecpds/Cargo.toml --dry-run
-          else
-            if cargo publish --manifest-path aviso-ecpds/Cargo.toml 2>"${ERR_FILE}"; then
-              exit 0
-            fi
-
-            if grep -q 'already exists on crates.io index' "${ERR_FILE}"; then
-              echo "aviso-ecpds is already published for this version; continuing."
-              exit 0
-            fi
-
-            cat "${ERR_FILE}" >&2
-            exit 1
+          if cargo publish --manifest-path aviso-ecpds/Cargo.toml 2>"${ERR_FILE}"; then
+            exit 0
           fi
+
+          if grep -q 'already exists on crates.io index' "${ERR_FILE}"; then
+            echo "aviso-ecpds is already published for this version; continuing."
+            exit 0
+          fi
+
+          cat "${ERR_FILE}" >&2
+          exit 1
 
   publish-server:
     needs: [publish-validators, publish-ecpds]
     if: ${{ needs.publish-validators.result == 'success' && needs.publish-ecpds.result == 'success' }}
     runs-on: ubuntu-latest
-    env:
-      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+    # Trusted publishing: crates.io accepts this workflow, run in this
+    # environment, in exchange for a token valid for 30 minutes.
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -154,15 +190,16 @@ jobs:
       - name: Use the repo-pinned Rust toolchain
         run: rustup show
 
+      - name: Get a crates.io token
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
       - name: Publish aviso-server
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: |
           set -euo pipefail
           ERR_FILE="${RUNNER_TEMP}/publish-server.err"
-
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
-            cargo publish --manifest-path Cargo.toml --dry-run
-            exit 0
-          fi
 
           for attempt in 1 2 3 4 5 6 7 8 9 10; do
             if cargo publish --manifest-path Cargo.toml 2>"${ERR_FILE}"; then
