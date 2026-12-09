@@ -44,10 +44,11 @@ jobs:
 
       - name: Verify Tag Equals Cargo Version
         id: verify_tag
+        env:
+          PUSHED: ${{ github.ref_name }}
         run: |
           # Accept both `0.4.1` and `v0.4.1` as the pushed tag; strip a
           # leading `v` before comparing to the Cargo.toml version.
-          PUSHED="${{ github.ref_name }}"
           NORMALIZED="${PUSHED#v}"
           CARGO_VERSION="${{ steps.get_version.outputs.package_version }}"
           echo "Pushed Tag:        ${PUSHED}"
