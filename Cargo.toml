@@ -2,7 +2,7 @@
 name = "aviso-server"
 version = "0.13.2"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.90"
 authors = ["Samet Demir <samet.demir@ecmwf.int>",
            "James Hawkes <james.hawkes@ecmwf.int>"]
 description = "Notification service for data-driven workflows with live and replay APIs."
@@ -77,7 +77,7 @@ futures = "0.3.34"
 futures-util = "0.3.34"
 tokio-stream = "0.1"
 tokio-util = "0.7"
-geo = "0.33"
+geo = "0.34"
 geo-types = "0.7"
 prometheus = { version = "0.14", features = ["process"] }
 aviso-ecpds = { version = "=0.13.2", path = "aviso-ecpds", optional = true }
