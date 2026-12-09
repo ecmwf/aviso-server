@@ -100,11 +100,10 @@ jobs:
       fail-fast: false
       matrix:
         arch: [amd64, arm64]  # Build for both architectures.
-    # amd64 builds on the ECMWF self-hosted runner (registry-local, warm
-    # caches). arm64 builds on GitHub's hosted arm64 Linux runner: it ships
-    # a native Docker daemon, unlike the previous self-hosted macOS runner
-    # whose colima-provided daemon was frequently unavailable.
-    runs-on: ${{ matrix.arch == 'amd64' && 'platform-builder-Ubuntu-22.04' || 'ubuntu-24.04-arm' }}
+    # Both architectures build natively on GitHub-hosted runners: the image
+    # build needs the host's Docker daemon, and a fresh VM per run keeps
+    # that away from shared runners.
+    runs-on: ${{ matrix.arch == 'amd64' && 'ubuntu-latest' || 'ubuntu-24.04-arm' }}
     environment: eccr-publish # ECCR robot with push rights; main and tags only
     env:
       # Repository to push images.
@@ -185,8 +184,8 @@ jobs:
           REPO: eccr.ecmwf.int/aviso/${{ matrix.image }}
         run: |
           # Each per-arch build pushed a single-arch image manifest
-          # (<version>-amd64 from the Ubuntu runner, <version>-arm64
-          # from the macOS-arm64 runner). `imagetools create` combines
+          # (<version>-amd64 and <version>-arm64, each from a hosted
+          # runner of that architecture). `imagetools create` combines
           # those source manifests into a multi-arch manifest list and
           # attaches every human-friendly tag below to the same digest,
           # so consumers can pick the pinning level that matches their
