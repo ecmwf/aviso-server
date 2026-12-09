@@ -48,6 +48,8 @@ jobs:
       NO_PROXY: "127.0.0.1,localhost"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - run: mkdir -p "$TMPDIR"
 
       - name: Format check (aviso-server)
@@ -118,6 +120,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: CI image tag matches .github/ci/VERSION
         run: |
           version="$(tr -d '[:space:]' < .github/ci/VERSION)"
