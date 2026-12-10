@@ -7,7 +7,7 @@ on:
   workflow_dispatch:  # Allows manual triggering for testing
 
 permissions:
-  contents: write # Required for GitHub Actions to push a release
+  contents: read
 
 jobs:
   #################################################################
@@ -26,7 +26,9 @@ jobs:
       is_stable: ${{ steps.release_tags.outputs.is_stable }}
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Extract package version and name
         id: get_version
@@ -44,10 +46,11 @@ jobs:
 
       - name: Verify Tag Equals Cargo Version
         id: verify_tag
+        env:
+          PUSHED: ${{ github.ref_name }}
         run: |
           # Accept both `0.4.1` and `v0.4.1` as the pushed tag; strip a
           # leading `v` before comparing to the Cargo.toml version.
-          PUSHED="${{ github.ref_name }}"
           NORMALIZED="${PUSHED#v}"
           CARGO_VERSION="${{ steps.get_version.outputs.package_version }}"
           echo "Pushed Tag:        ${PUSHED}"
@@ -97,11 +100,11 @@ jobs:
       fail-fast: false
       matrix:
         arch: [amd64, arm64]  # Build for both architectures.
-    # amd64 builds on the ECMWF self-hosted runner (registry-local, warm
-    # caches). arm64 builds on GitHub's hosted arm64 Linux runner: it ships
-    # a native Docker daemon, unlike the previous self-hosted macOS runner
-    # whose colima-provided daemon was frequently unavailable.
-    runs-on: ${{ matrix.arch == 'amd64' && 'platform-builder-Ubuntu-22.04' || 'ubuntu-24.04-arm' }}
+    # Both architectures build natively on GitHub-hosted runners: the image
+    # build needs the host's Docker daemon, and a fresh VM per run keeps
+    # that away from shared runners.
+    runs-on: ${{ matrix.arch == 'amd64' && 'ubuntu-latest' || 'ubuntu-24.04-arm' }}
+    environment: eccr-publish # ECCR robot with push rights; main and tags only
     env:
       # Repository to push images.
       SKAFFOLD_DEFAULT_REPO: eccr.ecmwf.int/aviso
@@ -109,13 +112,17 @@ jobs:
       CARGO_VERSION: ${{ needs.release-setup.outputs.package_version }}
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Docker login
+        env:
+          ECCR_ROBOT_NAME: ${{ vars.ECCR_ROBOT_NAME }}
+          ECCR_ROBOT_TOKEN: ${{ secrets.ECCR_ROBOT_TOKEN }}
         run: |
-          # Log in to the Docker registry using stored secrets.
-          echo "${{ secrets.ECMWF_DOCKER_REGISTRY_ACCESS_TOKEN }}" | \
-            docker login eccr.ecmwf.int --username '${{ secrets.ECMWF_DOCKER_REGISTRY_USERNAME }}' --password-stdin
+          printf '%s' "$ECCR_ROBOT_TOKEN" | \
+            docker login eccr.ecmwf.int --username "$ECCR_ROBOT_NAME" --password-stdin
 
       - name: Install Skaffold
         run: |
@@ -147,21 +154,26 @@ jobs:
   #################################################################
   # Job: create-manifest-and-release
   # This job creates a multi-arch manifest that maps the architecture-specific
-  # images (e.g., 1.2.3-amd64 and 1.2.3-arm64) to a common tag (v1.2.3),
-  # pushes the manifest to the registry, and then creates a GitHub release.
+  # images (e.g., 1.2.3-amd64 and 1.2.3-arm64) to a common tag (v1.2.3)
+  # and pushes the manifest to the registry. The github-release job
+  # creates the GitHub release.
   #################################################################
   create-manifest-and-release:
     needs: [release-setup, build-multiarch]
     if: needs.release-setup.outputs.should_release == 'true'
     runs-on: ubuntu-latest
+    environment: eccr-publish # ECCR robot with push rights; main and tags only
     strategy:
       matrix:
         image: [aviso_server, aviso_server-debug]
     steps:
       - name: Docker login
+        env:
+          ECCR_ROBOT_NAME: ${{ vars.ECCR_ROBOT_NAME }}
+          ECCR_ROBOT_TOKEN: ${{ secrets.ECCR_ROBOT_TOKEN }}
         run: |
-          echo "${{ secrets.ECMWF_DOCKER_REGISTRY_ACCESS_TOKEN }}" | \
-            docker login eccr.ecmwf.int --username '${{ secrets.ECMWF_DOCKER_REGISTRY_USERNAME }}' --password-stdin
+          printf '%s' "$ECCR_ROBOT_TOKEN" | \
+            docker login eccr.ecmwf.int --username "$ECCR_ROBOT_NAME" --password-stdin
 
       - name: Create and push multiarch manifest for ${{ matrix.image }}
         env:
@@ -172,8 +184,8 @@ jobs:
           REPO: eccr.ecmwf.int/aviso/${{ matrix.image }}
         run: |
           # Each per-arch build pushed a single-arch image manifest
-          # (<version>-amd64 from the Ubuntu runner, <version>-arm64
-          # from the macOS-arm64 runner). `imagetools create` combines
+          # (<version>-amd64 and <version>-arm64, each from a hosted
+          # runner of that architecture). `imagetools create` combines
           # those source manifests into a multi-arch manifest list and
           # attaches every human-friendly tag below to the same digest,
           # so consumers can pick the pinning level that matches their
@@ -207,10 +219,12 @@ jobs:
     needs: [release-setup, create-manifest-and-release]
     if: needs.release-setup.outputs.should_release == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # creates the GitHub release
     steps:
       - name: Create GitHub Release
         id: create_release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ github.ref_name }}
           name: "${{ needs.release-setup.outputs.package_name }} v${{ needs.release-setup.outputs.package_version }}"

@@ -30,16 +30,17 @@ jobs:
   # an existing tag. Require a VERSION bump on any image-input change; the
   # ci.yaml image-pin job then forces the consumers onto the new tag.
   # Bump procedure: change the inputs + .github/ci/VERSION + the image refs
-  # in ci.yaml/docs-sites.yaml, then push the new tag once (locally or via
-  # this workflow's workflow_dispatch on a repo branch) so the pinned pull
-  # resolves before merge.
+  # in ci.yaml/docs-sites.yaml, then push the new tag once from a local
+  # build so the pinned pull resolves before merge. This workflow only
+  # pushes from main: its eccr-publish environment admits no other branch.
   require-version-bump:
     name: require VERSION bump
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Image-input changes must bump .github/ci/VERSION
         env:
@@ -64,13 +65,17 @@ jobs:
 
   build-and-push:
     name: Build CI image
-    # Never build a fork's Dockerfile on ECMWF self-hosted runners: its
-    # RUN steps are arbitrary code. Fork PRs skip this; a maintainer
-    # validates image changes from a branch in the canonical repo.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Linux, platform-builder-docker-xl, platform-builder-Ubuntu-22.04]
+    # A GitHub-hosted runner: building the image needs the host's Docker
+    # daemon, and a fresh VM per run keeps that away from shared runners.
+    runs-on: ubuntu-latest
+    # Pushing uses the ECCR robot of the eccr-publish environment, which only
+    # main and release tags can use. A pull request build pushes nothing and
+    # runs without an environment (an empty name means none).
+    environment: ${{ github.event_name != 'pull_request' && 'eccr-publish' || '' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Read version and pinned toolchain
         id: version
@@ -87,18 +92,18 @@ jobs:
             echo "rust=$RUST"
           } >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Login to ECCR
         if: github.event_name != 'pull_request'
-        uses: docker/login-action@v4
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
           registry: eccr.ecmwf.int
-          username: ${{ secrets.ECMWF_DOCKER_REGISTRY_USERNAME }}
-          password: ${{ secrets.ECMWF_DOCKER_REGISTRY_ACCESS_TOKEN }}
+          username: ${{ vars.ECCR_ROBOT_NAME }}
+          password: ${{ secrets.ECCR_ROBOT_TOKEN }}
 
       - name: Build and push
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .github/ci/
           build-args: |
