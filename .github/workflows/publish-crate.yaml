@@ -85,11 +85,71 @@ jobs:
       - name: Use the repo-pinned Rust toolchain
         run: rustup show
 
-      - name: Publish dry-run in dependency order
+      - name: Publish dry-run of aviso-validators and aviso-ecpds
         run: |
           set -euo pipefail
           cargo publish --manifest-path aviso-validators/Cargo.toml --dry-run
           cargo publish --manifest-path aviso-ecpds/Cargo.toml --dry-run
+
+      # Packaging aviso-server resolves aviso-validators and aviso-ecpds from
+      # crates.io, not from their paths. If either has changes that are not
+      # published yet, that check cannot pass until the release publishes
+      # them first, so it is skipped with a notice. CI tests the server
+      # against the local crates either way.
+      - name: Check whether the published dependencies match this checkout
+        id: deps
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import io, json, pathlib, subprocess, sys, tarfile, urllib.request
+
+          # Files cargo generates or rewrites when packaging.
+          GENERATED = {"Cargo.toml", "Cargo.toml.orig", ".cargo_vcs_info.json", "Cargo.lock"}
+          stale = []
+          for crate in ("aviso-validators", "aviso-ecpds"):
+              meta = json.loads(subprocess.check_output(
+                  ["cargo", "metadata", "--format-version", "1", "--no-deps",
+                   "--manifest-path", f"{crate}/Cargo.toml"]))
+              version = next(p["version"] for p in meta["packages"] if p["name"] == crate)
+              url = f"https://static.crates.io/crates/{crate}/{crate}-{version}.crate"
+              request = urllib.request.Request(url, headers={"User-Agent": "ecmwf-aviso-server-ci"})
+              try:
+                  data = urllib.request.urlopen(request, timeout=30).read()
+              except Exception as exc:
+                  print(f"{crate} {version} is not on crates.io ({exc}).", file=sys.stderr)
+                  stale.append(crate)
+                  continue
+              listed = subprocess.check_output(
+                  ["cargo", "package", "--list", "--allow-dirty", "--manifest-path",
+                   f"{crate}/Cargo.toml"], text=True).split()
+              local = {f for f in listed if f not in GENERATED}
+              prefix = f"{crate}-{version}/"
+              published = {}
+              with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+                  for member in tar.getmembers():
+                      name = member.name.removeprefix(prefix)
+                      if member.isfile() and name not in GENERATED:
+                          published[name] = tar.extractfile(member).read()
+              orig = pathlib.Path(crate, "Cargo.toml").read_bytes()
+              same = (set(published) == local
+                      and all(pathlib.Path(crate, f).read_bytes() == published[f] for f in local))
+              with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+                  same = same and tar.extractfile(prefix + "Cargo.toml.orig").read() == orig
+              if not same:
+                  print(f"{crate} {version} on crates.io differs from this checkout.", file=sys.stderr)
+                  stale.append(crate)
+          print("stale=" + " ".join(stale))
+          PY
+
+      - name: Publish dry-run of aviso-server
+        env:
+          STALE: ${{ steps.deps.outputs.stale }}
+        run: |
+          set -euo pipefail
+          if [ -n "$STALE" ]; then
+            echo "::notice::Skipping the aviso-server dry run: ${STALE} on crates.io differ from this checkout, and packaging aviso-server uses the published versions. The release publishes them first."
+            exit 0
+          fi
           cargo publish --manifest-path Cargo.toml --dry-run
 
   publish-validators:
