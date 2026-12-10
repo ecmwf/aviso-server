@@ -180,8 +180,9 @@ jobs:
       # Use sanitized id from compute-publish-id.
       id: ${{ needs.compute-publish-id.outputs.publish-id }}
       # Keep stable aliases only for push events:
-      # - tag publish => stable
+      # - final release tag publish => stable; a prerelease tag (0.14.0-rc.1)
+      #   publishes under its own id and moves no link
       # - main publish => latest
-      softlink: ${{ github.event_name == 'push' && (github.ref_type == 'tag' && 'stable' || github.ref_name == 'main' && 'latest') || '' }}
+      softlink: ${{ github.event_name == 'push' && (github.ref_type == 'tag' && !contains(github.ref_name, '-') && 'stable' || github.ref_name == 'main' && 'latest') || '' }}
     secrets:
       sites-token: ${{ secrets.ECMWF_SITES_DOCS_AVISOSERVER_TOKEN }}
