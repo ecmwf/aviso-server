@@ -1,4 +1,24 @@
+[graph]
+# Check only the platforms aviso-server is built for: Linux images, and
+# Linux or macOS for development. Advisories against crates that are only
+# compiled for other platforms, such as Windows, cannot affect it.
+targets = [
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-apple-darwin",
+  "aarch64-apple-darwin",
+]
+
 [advisories]
+ignore = [
+  # Unmaintained, with no fixed release; reached directly and through
+  # cloudevents-sdk and serde-aux. Not a vulnerability.
+  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained; no fixed release" },
+  # Only the AVX-512 backend is affected, which curve25519-dalek 4.1 uses
+  # only when built with a nightly compiler; the server builds on stable.
+  # Reached through async-nats -> nkeys, which pins curve25519-dalek 4.
+  { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend only; not built on stable" },
+]
 
 [licenses]
 # Permissive software licenses used by the dependency graph, plus the
