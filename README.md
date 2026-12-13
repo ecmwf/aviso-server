@@ -1,24 +1,13 @@
-<div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ecmwf/logos/cde127b2c872e88474570a681e56b14cdecf4f03/logos/aviso/aviso_text_dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/ecmwf/logos/cde127b2c872e88474570a681e56b14cdecf4f03/logos/aviso/aviso_text_light.svg">
-    <img alt="Aviso Logo" src="https://raw.githubusercontent.com/ecmwf/logos/cde127b2c872e88474570a681e56b14cdecf4f03/logos/aviso/aviso_text_light.svg">
-  </picture>
-</div>
+<p align="center">
+  <img alt="Aviso Logo" src="https://raw.githubusercontent.com/ecmwf/logos/cde127b2c872e88474570a681e56b14cdecf4f03/logos/aviso/aviso_text_light.svg#gh-light-mode-only">
+  <img alt="Aviso Logo" src="https://raw.githubusercontent.com/ecmwf/logos/cde127b2c872e88474570a681e56b14cdecf4f03/logos/aviso/aviso_text_dark.svg#gh-dark-mode-only">
+</p>
 
 <p align="center">
-  <a href="https://crates.io/crates/aviso-server">
-    <img src="https://img.shields.io/crates/v/aviso-server.svg" alt="Crates.io Badge">
-  </a>
-  <a href="https://sites.ecmwf.int/docs/aviso-server/main/">
-    <img src="https://img.shields.io/badge/docs-online-blue" alt="Docs Badge">
-  </a>
-  <a href="https://github.com/ecmwf/codex/raw/refs/heads/main/ESEE">
-    <img src="https://github.com/ecmwf/codex/raw/refs/heads/main/ESEE/foundation_badge.svg" alt="Foundation Badge">
-  </a>
-  <a href="https://github.com/ecmwf/codex/raw/refs/heads/main/Project%20Maturity">
-    <img src="https://github.com/ecmwf/codex/raw/refs/heads/main/Project%20Maturity/emerging_badge.svg" alt="Maturity Badge">
-  </a>
+  <a href="https://crates.io/crates/aviso-server"><img src="https://img.shields.io/crates/v/aviso-server.svg" alt="Crates.io Badge"></a>
+  <a href="https://sites.ecmwf.int/docs/aviso-server/main/"><img src="https://img.shields.io/badge/docs-online-blue" alt="Docs Badge"></a>
+  <a href="https://github.com/ecmwf/codex/raw/refs/heads/main/ESEE"><img src="https://github.com/ecmwf/codex/raw/refs/heads/main/ESEE/foundation_badge.svg" alt="Foundation Badge"></a>
+  <a href="https://github.com/ecmwf/codex/raw/refs/heads/main/Project%20Maturity"><img src="https://github.com/ecmwf/codex/raw/refs/heads/main/Project%20Maturity/emerging_badge.svg" alt="Maturity Badge"></a>
 </p>
 
 > [!IMPORTANT]  
