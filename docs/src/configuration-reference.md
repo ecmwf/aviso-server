@@ -1329,7 +1329,7 @@ notification_schema:
 | [`connection_max_duration_sec`](#watch-endpoint-connection-max-duration-sec) | `3600` |
 | [`replay_batch_size`](#watch-endpoint-replay-batch-size) | `100` |
 | [`max_historical_notifications`](#watch-endpoint-max-historical-notifications) | `10000` |
-| [`replay_batch_delay_ms`](#watch-endpoint-replay-batch-delay-ms) | `100` |
+| [`replay_batch_delay_ms`](#watch-endpoint-replay-batch-delay-ms) | `0` |
 | [`concurrent_notification_processing`](#watch-endpoint-concurrent-notification-processing) | `15` |
 
 </div>
@@ -1385,11 +1385,17 @@ delivery. See
 </details>
 <details class="setting-panel" id="watch-endpoint-replay-batch-delay-ms">
 <summary><code>replay_batch_delay_ms</code>
-<span class="setting-meta"><strong>Default:</strong> <code>100</code> ·
+<span class="setting-meta"><strong>Default:</strong> <code>0</code> ·
 <strong>Type:</strong> <code>u64</code></span>
 </summary>
 
-Delay between historical replay batches.
+Pause in milliseconds after each historical replay batch except the last. A
+replay prepares its next batch only when the response asks for more data, so a
+client that reads slowly also slows its replay once the network buffers are
+full. Batches that the request's filters exclude entirely do not wait for the
+client. A pause limits how fast one replay reads from the backend, at the cost
+of replay time: with batches of 100, a pause of `100` adds about 10 seconds to
+a replay of 10,000 notifications.
 
 </details>
 <details class="setting-panel"

@@ -246,9 +246,8 @@ fn extract_candidate_point_cloud(
     metadata: Option<&HashMap<String, String>>,
 ) -> Option<Vec<(f64, f64)>> {
     let serialized = metadata?.get(SPATIAL_POINT_CLOUD_METADATA_KEY)?;
-    let value: serde_json::Value = serde_json::from_str(serialized).ok()?;
-    PointCloudHandler::parse_coordinates(
-        &value,
+    PointCloudHandler::parse_serialized_coordinates(
+        serialized,
         HARD_MAX_POINTS,
         crate::notification::POINT_CLOUD_IDENTIFIER_FIELD,
     )

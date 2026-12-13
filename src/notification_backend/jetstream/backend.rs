@@ -18,12 +18,15 @@ use anyhow::{Context, Result};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone)]
 pub struct JetStreamBackend {
     pub client: async_nats::Client,
     pub jetstream: async_nats::jetstream::Context,
     pub config: super::config::JetStreamConfig,
+    /// Streams this process has ensured for publishing, by topic base.
+    pub(crate) published_streams: Arc<Mutex<HashMap<String, String>>>,
 }
 
 impl JetStreamBackend {
@@ -34,6 +37,35 @@ impl JetStreamBackend {
     /* internal helpers simply delegate */
     pub async fn ensure_stream_for_topic(&self, topic: &str) -> Result<String> {
         streams::ensure_stream_for_topic(self, topic).await
+    }
+
+    /// The stream for publishing to `topic`, ensured on its first publish in
+    /// this process. Returns the stream name and whether it was remembered,
+    /// that is, not ensured by this call.
+    pub(crate) async fn stream_for_publish(&self, topic: &str) -> Result<(String, bool)> {
+        let base = crate::notification::topic_parser::derive_event_type_from_topic(topic)?;
+        if let Some(stream_name) = self.published_streams_lock().get(&base) {
+            return Ok((stream_name.clone(), true));
+        }
+        let stream_name = self.ensure_stream_for_topic(topic).await?;
+        self.published_streams_lock()
+            .insert(base, stream_name.clone());
+        Ok((stream_name, false))
+    }
+
+    /// Forget the remembered stream for `topic`, so the next publish ensures
+    /// it again.
+    pub(crate) fn forget_stream_for_publish(&self, topic: &str) {
+        if let Ok(base) = crate::notification::topic_parser::derive_event_type_from_topic(topic) {
+            self.published_streams_lock().remove(&base);
+        }
+    }
+
+    fn published_streams_lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, String>> {
+        // The map holds no invariant a panicking holder could break.
+        self.published_streams
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 

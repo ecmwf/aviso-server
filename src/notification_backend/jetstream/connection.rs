@@ -102,6 +102,7 @@ pub async fn connect(config: JetStreamConfig) -> Result<JetStreamBackend> {
         client,
         jetstream,
         config,
+        published_streams: Default::default(),
     })
 }
 

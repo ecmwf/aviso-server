@@ -94,6 +94,14 @@ pub fn coordinate_to_json(coordinate: Coordinate) -> Result<Value, CoordinateErr
     ]))
 }
 
+/// Decode a JSON array of `[lat,lon]` number pairs without building a JSON
+/// value tree. Returns `None` for anything else, including JSON that is valid
+/// but shaped differently, so callers can fall back to their general path and
+/// keep its error reporting. Values are not range-checked here.
+pub(crate) fn decode_pairs(json: &str) -> Option<Vec<[f64; 2]>> {
+    serde_json::from_str(json).ok()
+}
+
 fn parse_component(value: &Value, component: &'static str) -> Result<f64, CoordinateError> {
     let parsed = value
         .as_f64()

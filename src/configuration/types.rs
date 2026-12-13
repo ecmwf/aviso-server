@@ -41,7 +41,7 @@ impl Default for WatchEndpointSettings {
             connection_max_duration_sec: 3600,
             replay_batch_size: 100,
             max_historical_notifications: 10000,
-            replay_batch_delay_ms: 100,
+            replay_batch_delay_ms: 0,
             concurrent_notification_processing: 15,
         }
     }

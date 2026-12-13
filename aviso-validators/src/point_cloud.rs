@@ -8,7 +8,9 @@
 
 //! Point-cloud identifier validation.
 
-use crate::coordinate::{Coordinate, coordinates_to_json, parse_coordinate};
+use crate::coordinate::{
+    Coordinate, coordinates_to_json, decode_pairs, parse_coordinate, validate_coordinate,
+};
 use serde_json::Value;
 use thiserror::Error;
 
@@ -46,6 +48,13 @@ pub enum PointCloudError {
         field: String,
         actual: usize,
         maximum: usize,
+    },
+    /// Serialized point-cloud text was not valid JSON.
+    #[error("field '{field}' point cloud is not valid JSON")]
+    InvalidJson {
+        field: String,
+        #[source]
+        source: serde_json::Error,
     },
     /// One point was malformed or outside the coordinate ranges.
     #[error("field '{field}' point {index} is invalid: {source}")]
@@ -91,6 +100,37 @@ impl ValidatedPointCloud {
 }
 
 impl PointCloudHandler {
+    fn check_max_points(max_points: usize, field_name: &str) -> Result<(), PointCloudError> {
+        if max_points == 0 || max_points > HARD_MAX_POINTS {
+            return Err(PointCloudError::InvalidMaxPoints {
+                field: field_name.to_string(),
+                configured: max_points,
+                hard_maximum: HARD_MAX_POINTS,
+            });
+        }
+        Ok(())
+    }
+
+    fn check_point_count(
+        count: usize,
+        max_points: usize,
+        field_name: &str,
+    ) -> Result<(), PointCloudError> {
+        if count == 0 {
+            return Err(PointCloudError::Empty {
+                field: field_name.to_string(),
+            });
+        }
+        if count > max_points {
+            return Err(PointCloudError::TooManyPoints {
+                field: field_name.to_string(),
+                actual: count,
+                maximum: max_points,
+            });
+        }
+        Ok(())
+    }
+
     /// Validate once and retain both parsed coordinates and canonical JSON.
     pub fn validate(
         value: &Value,
@@ -98,6 +138,24 @@ impl PointCloudHandler {
         field_name: &str,
     ) -> Result<ValidatedPointCloud, PointCloudError> {
         let coordinates = Self::parse_coordinates(value, max_points, field_name)?;
+        Self::canonicalize(coordinates, field_name)
+    }
+
+    /// Validate serialized point-cloud JSON, such as stored metadata, with the
+    /// same rules and results as parsing it and calling [`Self::validate`].
+    pub fn validate_serialized(
+        serialized: &str,
+        max_points: usize,
+        field_name: &str,
+    ) -> Result<ValidatedPointCloud, PointCloudError> {
+        let coordinates = Self::parse_serialized_coordinates(serialized, max_points, field_name)?;
+        Self::canonicalize(coordinates, field_name)
+    }
+
+    fn canonicalize(
+        coordinates: Vec<Coordinate>,
+        field_name: &str,
+    ) -> Result<ValidatedPointCloud, PointCloudError> {
         let canonical = coordinates_to_json(&coordinates).map_err(|source| {
             PointCloudError::Canonicalization {
                 field: field_name.to_string(),
@@ -121,34 +179,52 @@ impl PointCloudHandler {
         Ok(canonical)
     }
 
+    /// Parse serialized point-cloud JSON, such as stored metadata, with the
+    /// same rules and results as parsing it and calling
+    /// [`Self::parse_coordinates`].
+    ///
+    /// A plain array of number pairs is decoded directly, without building a
+    /// JSON value tree; anything else takes the general path.
+    pub fn parse_serialized_coordinates(
+        serialized: &str,
+        max_points: usize,
+        field_name: &str,
+    ) -> Result<Vec<Coordinate>, PointCloudError> {
+        let Some(pairs) = decode_pairs(serialized) else {
+            let value: Value = serde_json::from_str(serialized).map_err(|source| {
+                PointCloudError::InvalidJson {
+                    field: field_name.to_string(),
+                    source,
+                }
+            })?;
+            return Self::parse_coordinates(&value, max_points, field_name);
+        };
+        Self::check_max_points(max_points, field_name)?;
+        Self::check_point_count(pairs.len(), max_points, field_name)?;
+        pairs
+            .into_iter()
+            .enumerate()
+            .map(|(index, [lat, lon])| {
+                validate_coordinate(lat, lon).map_err(|source| PointCloudError::InvalidPoint {
+                    field: field_name.to_string(),
+                    index,
+                    source,
+                })
+            })
+            .collect()
+    }
+
     /// Parse a point-cloud JSON array while preserving order and duplicates.
     pub fn parse_coordinates(
         value: &Value,
         max_points: usize,
         field_name: &str,
     ) -> Result<Vec<Coordinate>, PointCloudError> {
-        if max_points == 0 || max_points > HARD_MAX_POINTS {
-            return Err(PointCloudError::InvalidMaxPoints {
-                field: field_name.to_string(),
-                configured: max_points,
-                hard_maximum: HARD_MAX_POINTS,
-            });
-        }
+        Self::check_max_points(max_points, field_name)?;
         let points = value.as_array().ok_or_else(|| PointCloudError::NotArray {
             field: field_name.to_string(),
         })?;
-        if points.is_empty() {
-            return Err(PointCloudError::Empty {
-                field: field_name.to_string(),
-            });
-        }
-        if points.len() > max_points {
-            return Err(PointCloudError::TooManyPoints {
-                field: field_name.to_string(),
-                actual: points.len(),
-                maximum: max_points,
-            });
-        }
+        Self::check_point_count(points.len(), max_points, field_name)?;
 
         points
             .iter()

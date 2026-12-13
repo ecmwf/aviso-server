@@ -74,8 +74,8 @@ async fn publish_once(
     headers: Option<&HashMap<String, String>>,
     payload: &str,
 ) -> Result<()> {
-    let stream_name = match backend.ensure_stream_for_topic(topic).await {
-        Ok(stream_name) => stream_name,
+    let (stream_name, remembered) = match backend.stream_for_publish(topic).await {
+        Ok(stream) => stream,
         Err(error) => {
             tracing::warn!(
                 service_name = SERVICE_NAME,
@@ -97,28 +97,27 @@ async fn publish_once(
         "Publishing notification message to JetStream"
     );
 
-    let publish_ack = if let Some(header_map) = headers {
-        let jetstream_headers = build_jetstream_headers(header_map);
-        backend
-            .jetstream
-            .publish_with_headers(
-                topic.to_string(),
-                jetstream_headers,
-                payload.to_string().into(),
-            )
-            .await
-            .context("Failed to publish notification message with headers to JetStream")?
-    } else {
-        backend
-            .jetstream
-            .publish(topic.to_string(), payload.to_string().into())
-            .await
-            .context("Failed to publish notification message to JetStream")?
+    let ack = match send(backend, topic, headers, payload).await {
+        Ok(ack) => ack,
+        // A remembered stream can have been deleted or rebound since it was
+        // ensured. No stream took the message, so ensure it again and retry
+        // once; this cannot store the notification twice.
+        Err(error) if remembered && is_stream_not_found_error(&error) => {
+            tracing::warn!(
+                service_name = SERVICE_NAME,
+                service_version = SERVICE_VERSION,
+                event_name = "backend.jetstream.publish.stream_missing",
+                topic = %topic,
+                stream_name = %stream_name,
+                error = %error,
+                "No stream took the notification; ensuring the stream again"
+            );
+            backend.forget_stream_for_publish(topic);
+            backend.stream_for_publish(topic).await?;
+            send(backend, topic, headers, payload).await?
+        }
+        Err(error) => return Err(error),
     };
-
-    let ack = publish_ack
-        .await
-        .context("Failed to receive publish acknowledgment from JetStream")?;
     let event_name = if headers.is_some() {
         "backend.jetstream.publish_with_headers.succeeded"
     } else {
@@ -139,6 +138,47 @@ async fn publish_once(
     Ok(())
 }
 
+/// Publish once and wait for the acknowledgment.
+async fn send(
+    backend: &JetStreamBackend,
+    topic: &str,
+    headers: Option<&HashMap<String, String>>,
+    payload: &str,
+) -> Result<async_nats::jetstream::publish::PublishAck> {
+    let publish_ack = if let Some(header_map) = headers {
+        let jetstream_headers = build_jetstream_headers(header_map);
+        backend
+            .jetstream
+            .publish_with_headers(
+                topic.to_string(),
+                jetstream_headers,
+                payload.to_string().into(),
+            )
+            .await
+            .context("Failed to publish notification message with headers to JetStream")?
+    } else {
+        backend
+            .jetstream
+            .publish(topic.to_string(), payload.to_string().into())
+            .await
+            .context("Failed to publish notification message to JetStream")?
+    };
+
+    publish_ack
+        .await
+        .context("Failed to receive publish acknowledgment from JetStream")
+}
+
+/// Whether no stream took the message: NATS reported no responders.
+fn is_stream_not_found_error(error: &anyhow::Error) -> bool {
+    use async_nats::jetstream::context::{PublishError, PublishErrorKind};
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<PublishError>()
+            .is_some_and(|error| error.kind() == PublishErrorKind::StreamNotFound)
+    })
+}
+
 fn is_channel_closed_error(error: &anyhow::Error) -> bool {
     error.chain().any(|cause| {
         cause
@@ -154,4 +194,35 @@ fn build_jetstream_headers(headers: &HashMap<String, String>) -> HeaderMap {
         jetstream_headers.insert(key.clone(), value.clone());
     }
     jetstream_headers
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_stream_not_found_error;
+    use anyhow::Context;
+    use async_nats::jetstream::context::{PublishError, PublishErrorKind};
+
+    fn wrapped(kind: PublishErrorKind) -> anyhow::Error {
+        Err::<(), _>(PublishError::new(kind))
+            .context("Failed to receive publish acknowledgment from JetStream")
+            .unwrap_err()
+    }
+
+    #[test]
+    fn only_a_missing_stream_counts_as_stream_not_found() {
+        assert!(is_stream_not_found_error(&wrapped(
+            PublishErrorKind::StreamNotFound
+        )));
+        for kind in [
+            PublishErrorKind::TimedOut,
+            PublishErrorKind::BrokenPipe,
+            PublishErrorKind::MaxPayloadExceeded,
+            PublishErrorKind::Other,
+        ] {
+            assert!(!is_stream_not_found_error(&wrapped(kind)), "{kind:?}");
+        }
+        assert!(!is_stream_not_found_error(&anyhow::anyhow!(
+            "no stream found for given subject"
+        )));
+    }
 }
