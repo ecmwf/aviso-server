@@ -24,7 +24,7 @@ watch_endpoint:
   # Replay tuning.
   replay_batch_size: 100
   max_historical_notifications: 10000
-  replay_batch_delay_ms: 100
+  replay_batch_delay_ms: 0
   # Parallel event conversion workers.
   concurrent_notification_processing: 15
 
