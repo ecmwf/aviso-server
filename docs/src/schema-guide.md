@@ -475,7 +475,13 @@ Maximum stream size. Accepts `100Mi`, `1Gi`, etc.
 <span class="setting-meta"><strong>Type:</strong> bool</span>
 </summary>
 
-Allow duplicate message IDs. Default: backend-specific.
+`false` (the default) keeps only the latest notification for each set of
+identifier values. A new notification replaces the stored one. `true` keeps all
+of them, up to the limits above. This setting is available on JetStream only.
+
+The setting affects storage only. Live watchers still receive every
+notification, including exact repeats. See
+[Repeated notifications](./streaming-semantics.md#repeated-notifications).
 
 </details>
 <details class="setting-panel" id="schema-storage-policy-compression">
