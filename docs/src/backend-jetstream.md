@@ -327,7 +327,12 @@ topics under that base.
 
 When a stream already exists and is accessed by Aviso, it is **reconciled**: the
 current stream config is compared against the desired config and mutable fields
-are updated if drift is detected:
+are updated if drift is detected. Watch and replay requests reconcile on every
+access. Publishing reconciles on the first publish to a stream after the server
+starts, then reuses the stream without looking it up again. If a publish finds
+no stream for its subject, for example because the stream was deleted or its
+subjects were changed, Aviso ensures the stream again and retries that publish
+once. The fields reconciled are:
 
 - limits (retention, size, message count)
 - compression
@@ -340,9 +345,15 @@ if NATS reports a default differently. Equivalent defaults do not trigger an
 update.
 
 If JetStream rejects an update (e.g. the field is not editable in the current
-server/stream state), the operation fails. Aviso does not report success while
-using stale retention settings. If another replica creates the stream during
-creation, Aviso reloads and reconciles that stream before proceeding.
+server/stream state), the operation fails, so an operation that reconciles does
+not report success while using stale retention settings. If another replica
+creates the stream during creation, Aviso reloads and reconciles that stream
+before proceeding.
+
+Publishes after the first do not reconcile. Settings changed on a stream outside
+Aviso stay in effect for publishing until the next watch or replay request, or
+the next server start. A stream deleted and recreated outside Aviso with the
+same subjects is used as it is, including its storage type, until then.
 
 ### Precedence
 
