@@ -177,6 +177,21 @@ instead of `from_id` (see
 [Start Point for Historical Events](#start-point-for-historical-events) below
 for accepted formats).
 
+## Repeated notifications
+
+Aviso does not detect repeated notifications. Live watchers receive a
+notification twice if a producer sends it twice.
+
+A replay returns only one copy when `allow_duplicates` is `false`, because
+only the latest copy is stored.
+
+A consumer that must not act twice should keep track of what it has processed.
+Identifiers that include a version, such as an `etag` that changes with each
+upload, make this simple: a notification with identifiers the consumer has
+already seen is a repeat and can be skipped. A consumer without such a version
+should also compare the payload, because the same identifiers can come with new
+data.
+
 ## SSE Stream Lifecycle
 
 Every streaming response (watch or replay) goes through a typed lifecycle:
