@@ -25,7 +25,7 @@ use crate::notification::{
     SPATIAL_POINT_CLOUD_METADATA_KEY, decode_subject_for_display,
 };
 use crate::notification_backend::NotificationMessage;
-use aviso_validators::{PointCloudHandler, PolygonHandler};
+use aviso_validators::{PointCloudError, PointCloudHandler, PolygonHandler};
 use cloudevents::AttributesReader;
 use tracing::debug;
 
@@ -134,14 +134,18 @@ impl CloudEventCreator {
         if let Some(meta) = metadata
             && let Some(point_cloud) = meta.get(SPATIAL_POINT_CLOUD_METADATA_KEY)
         {
-            let value: serde_json::Value = serde_json::from_str(point_cloud)
-                .context("Failed to parse stored point-cloud metadata")?;
-            let canonical = PointCloudHandler::validate_and_canonicalize(
-                &value,
+            let (_, canonical) = PointCloudHandler::validate_serialized(
+                point_cloud,
                 aviso_validators::HARD_MAX_POINTS,
                 POINT_CLOUD_IDENTIFIER_FIELD,
             )
-            .context("Failed to validate stored point-cloud metadata")?;
+            .map_err(|error| match error {
+                PointCloudError::InvalidJson { source, .. } => anyhow::Error::new(source)
+                    .context("Failed to parse stored point-cloud metadata"),
+                error => anyhow::Error::new(error)
+                    .context("Failed to validate stored point-cloud metadata"),
+            })?
+            .into_parts();
             identifier.insert(POINT_CLOUD_IDENTIFIER_FIELD.to_string(), canonical);
         }
 
@@ -390,6 +394,52 @@ mod tests {
             data["identifier"][POINT_CLOUD_IDENTIFIER_FIELD],
             json!([[1.0, 2.0], [1.0, 2.0], [-3.0, 4.0]])
         );
+    }
+
+    #[test]
+    fn build_cloud_event_data_reports_unreadable_and_invalid_point_clouds() {
+        let creator = CloudEventCreator::new("http://test.com".to_string());
+        for (stored, expected) in [
+            ("[[1.0,2.0]", "Failed to parse stored point-cloud metadata"),
+            ("not json", "Failed to parse stored point-cloud metadata"),
+            (
+                "[[91.0,2.0]]",
+                "Failed to validate stored point-cloud metadata",
+            ),
+            ("[]", "Failed to validate stored point-cloud metadata"),
+            (
+                "{\"lat\":1}",
+                "Failed to validate stored point-cloud metadata",
+            ),
+        ] {
+            let metadata = HashMap::from([(
+                SPATIAL_POINT_CLOUD_METADATA_KEY.to_string(),
+                stored.to_string(),
+            )]);
+            let error = creator
+                .build_cloud_event_data(&HashMap::new(), "null", Some(&metadata))
+                .expect_err("stored point cloud must be rejected");
+            assert_eq!(error.to_string(), expected, "for {stored:?}");
+            // The whole chain matches the one built by parsing to a JSON value
+            // and validating it, including the JSON parser's own error.
+            let reference = match serde_json::from_str::<serde_json::Value>(stored) {
+                Err(parse_error) => anyhow::Error::new(parse_error).context(expected),
+                Ok(value) => anyhow::Error::new(
+                    aviso_validators::PointCloudHandler::validate(
+                        &value,
+                        aviso_validators::HARD_MAX_POINTS,
+                        POINT_CLOUD_IDENTIFIER_FIELD,
+                    )
+                    .expect_err("stored point cloud must be invalid"),
+                )
+                .context(expected),
+            };
+            assert_eq!(
+                format!("{error:#}"),
+                format!("{reference:#}"),
+                "for {stored:?}"
+            );
+        }
     }
 
     #[test]

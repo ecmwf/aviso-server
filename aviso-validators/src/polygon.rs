@@ -6,7 +6,9 @@
 // granted to it by virtue of its status as an intergovernmental organisation nor
 // does it submit to any jurisdiction.
 
-use crate::coordinate::{Coordinate, coordinates_to_json, parse_coordinate};
+use crate::coordinate::{
+    Coordinate, coordinates_to_json, decode_pairs, parse_coordinate, validate_coordinate,
+};
 use anyhow::{Result, anyhow, bail};
 use serde_json::Value;
 use tracing::debug;
@@ -91,6 +93,17 @@ impl PolygonHandler {
         }
 
         if raw.starts_with('[') {
+            if let Some(pairs) = decode_pairs(raw) {
+                return pairs
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, [lat, lon])| {
+                        validate_coordinate(lat, lon).map_err(|error| {
+                            anyhow!("polygon point {} is invalid: {}", index, error)
+                        })
+                    })
+                    .collect();
+            }
             let value: Value = serde_json::from_str(raw)
                 .map_err(|error| anyhow!("invalid polygon JSON array: {}", error))?;
             return Self::parse_polygon_value(&value);
